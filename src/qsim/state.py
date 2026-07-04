@@ -265,5 +265,75 @@ class StateVector:
         self._vector = operator @ self._vector
         return self
 
+    def apply_controlled(self, gate, controls, target: int) -> "StateVector":
+        """Apply a single-qubit gate ``U`` to ``target``, controlled on ``controls``.
+
+        ``U`` is applied to the target qubit only when *every* control qubit is
+        in state ``|1>``; otherwise the state is left unchanged. This generalizes
+        CNOT (``U = X``, one control), CZ (``U = Z``), and Toffoli (``U = X``, two
+        controls) to any single-qubit ``U`` and any number of controls.
+
+        The operator is
+
+        .. math::
+
+            M = I_{2^n} + \\Bigl(\\bigotimes_{c in controls} |1><1|_c\\Bigr)
+                          (x) (U - I)_{target} (x) I_{rest}.
+
+        Starting from the identity and adding the correction ``(U - I)`` on the
+        target, restricted by the ``|1><1|`` projectors to the subspace where all
+        controls are ``|1>``, yields ``U`` on the target exactly there and the
+        identity everywhere else. In code we never form ``M`` explicitly: with
+        ``D`` the second term, the update is ``|psi'> = |psi> + D |psi>``.
+
+        Args:
+            gate: A 2x2 array-like (typically unitary) applied to the target.
+            controls: Iterable of distinct control qubit indices (at least one).
+            target: Index of the target qubit; must not be a control.
+
+        Returns:
+            ``self``, to allow chaining.
+
+        Raises:
+            TypeError: If ``target`` or a control index is not an integer.
+            ValueError: If ``gate`` is not 2x2, there are no controls, indices are
+                out of range or not distinct, or ``target`` is among ``controls``.
+        """
+        u = np.asarray(gate, dtype=np.complex128)
+        if u.shape != (2, 2):
+            raise ValueError(f"gate must be a 2x2 matrix, got shape {u.shape}")
+
+        control_list = list(controls)
+        if len(control_list) == 0:
+            raise ValueError("at least one control qubit is required")
+
+        indices = control_list + [target]
+        for q in indices:
+            if isinstance(q, bool) or not isinstance(q, (int, np.integer)):
+                raise TypeError(f"qubit index must be an int, got {type(q).__name__}")
+            if not 0 <= q < self._num_qubits:
+                raise ValueError(f"qubit {q} out of range for {self._num_qubits} qubits")
+        if len(set(indices)) != len(indices):
+            raise ValueError("controls and target must all be distinct")
+
+        identity = np.eye(2, dtype=np.complex128)
+        proj_one = np.array([[0, 0], [0, 1]], dtype=np.complex128)  # |1><1|
+        correction = u - identity  # (U - I) on the target
+        control_set = set(control_list)
+
+        # Build D = (x) |1><1| (controls) (x) (U - I) (target) (x) I (rest).
+        d_operator = np.ones((1, 1), dtype=np.complex128)
+        for qubit in range(self._num_qubits):
+            if qubit in control_set:
+                factor = proj_one
+            elif qubit == target:
+                factor = correction
+            else:
+                factor = identity
+            d_operator = np.kron(d_operator, factor)
+
+        self._vector = self._vector + d_operator @ self._vector
+        return self
+
     def __repr__(self) -> str:
         return f"StateVector(num_qubits={self._num_qubits}, amplitudes={self._vector!r})"

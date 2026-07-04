@@ -99,6 +99,31 @@ class Circuit:
     def swap(self, qubit_a: int, qubit_b: int) -> "Circuit":
         return self.add_2q(gates.SWAP, qubit_a, qubit_b)
 
+    def controlled(self, gate, controls, target: int) -> "Circuit":
+        """Append a single-qubit ``gate`` controlled on ``controls``."""
+        control_list = list(controls)
+        if len(control_list) == 0:
+            raise ValueError("at least one control qubit is required")
+        for q in (*control_list, target):
+            self._check_qubit(q)
+        if len(set((*control_list, target))) != len(control_list) + 1:
+            raise ValueError("controls and target must all be distinct")
+        self._ops.append(
+            ("ctrl", np.asarray(gate, dtype=np.complex128), (tuple(control_list), target))
+        )
+        return self
+
+    def mcx(self, controls, target: int) -> "Circuit":
+        """Multi-controlled X: apply X to target when all controls are 1."""
+        return self.controlled(gates.X, controls, target)
+
+    def ccx(self, control_1: int, control_2: int, target: int) -> "Circuit":
+        """Toffoli gate (doubly-controlled X)."""
+        return self.controlled(gates.X, [control_1, control_2], target)
+
+    # Alias for the Toffoli gate.
+    toffoli = ccx
+
     # --- execution -----------------------------------------------------------
 
     def run(self, initial_state: StateVector | None = None) -> StateVector:
@@ -129,8 +154,10 @@ class Circuit:
         for kind, matrix, qubits in self._ops:
             if kind == "1q":
                 state.apply_1q(matrix, qubits[0])
-            else:
+            elif kind == "2q":
                 state.apply_2q(matrix, qubits[0], qubits[1])
+            else:  # "ctrl": qubits = (controls_tuple, target)
+                state.apply_controlled(matrix, qubits[0], qubits[1])
         return state
 
     # --- introspection -------------------------------------------------------
