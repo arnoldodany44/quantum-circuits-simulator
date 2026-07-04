@@ -422,5 +422,90 @@ class StateVector:
         self._vector = self._vector + d_operator @ self._vector
         return self
 
+    def measure(self, qubit: int, seed: int | None = None) -> int:
+        """Measure ``qubit`` in the computational basis, collapsing the state.
+
+        This is a projective (von Neumann) measurement. The outcome ``b`` in
+        ``{0, 1}`` is sampled with the marginal Born probability
+
+        .. math::
+
+            p_b = sum_{i : bit q of i = b} |c_i|^2 = \\| P_b^{(q)} |psi> \\|^2,
+
+        where ``P_b^{(q)}`` projects qubit ``q`` onto ``|b>``. The state then
+        **collapses**: amplitudes inconsistent with the outcome are zeroed and the
+        rest is renormalized,
+
+        .. math::
+
+            |psi> \\to P_b^{(q)} |psi> / sqrt(p_b).
+
+        This mutates the state in place (measurement is destructive). For a
+        non-destructive read of the distribution use
+        :func:`qsim.measurement.probabilities` / :func:`qsim.measurement.sample`.
+
+        Args:
+            qubit: Index of the qubit to measure, in ``[0, num_qubits)``.
+            seed: Optional RNG seed for reproducibility.
+
+        Returns:
+            The measured bit ``b`` (0 or 1).
+
+        Raises:
+            TypeError: If ``qubit`` is not an integer.
+            ValueError: If ``qubit`` is out of range.
+        """
+        if isinstance(qubit, bool) or not isinstance(qubit, (int, np.integer)):
+            raise TypeError(f"qubit must be an int, got {type(qubit).__name__}")
+        if not 0 <= qubit < self._num_qubits:
+            raise ValueError(f"qubit {qubit} out of range for {self._num_qubits} qubits")
+
+        # In big-endian ordering, qubit q is bit (n - 1 - q) of the basis index.
+        bit_position = self._num_qubits - 1 - qubit
+        indices = np.arange(self._vector.shape[0])
+        qubit_bits = (indices >> bit_position) & 1
+
+        probs = np.abs(self._vector) ** 2
+        p1 = float(probs[qubit_bits == 1].sum())
+        p0 = float(probs[qubit_bits == 0].sum())
+
+        rng = np.random.default_rng(seed)
+        # Draw b=0 with probability p0, else b=1 (normalizing guards tiny drift).
+        outcome = 0 if rng.random() * (p0 + p1) < p0 else 1
+
+        p_outcome = p0 if outcome == 0 else p1
+        # Zero the amplitudes inconsistent with the outcome, then renormalize.
+        self._vector = np.where(qubit_bits == outcome, self._vector, 0.0)
+        self._vector /= np.sqrt(p_outcome)
+        return outcome
+
+    def measure_all(self, seed: int | None = None) -> str:
+        """Measure every qubit, collapsing to a single basis state.
+
+        Samples a basis index ``i`` with probability ``|c_i|^2`` (Born rule),
+        collapses the state to ``|i>`` (amplitude 1 at index ``i``), and returns
+        the outcome as a big-endian bitstring of length ``num_qubits`` (leftmost
+        character = qubit 0). This mutates the state in place.
+
+        Args:
+            seed: Optional RNG seed for reproducibility.
+
+        Returns:
+            The measured bitstring, e.g. ``"101"``.
+        """
+        probs = np.abs(self._vector) ** 2
+        total = probs.sum()
+        if total == 0.0:
+            raise ValueError("cannot measure a zero-norm state")
+        probs = probs / total
+
+        rng = np.random.default_rng(seed)
+        index = int(rng.choice(self._vector.shape[0], p=probs))
+
+        collapsed = np.zeros_like(self._vector)
+        collapsed[index] = 1.0
+        self._vector = collapsed
+        return format(index, f"0{self._num_qubits}b")
+
     def __repr__(self) -> str:
         return f"StateVector(num_qubits={self._num_qubits}, amplitudes={self._vector!r})"
