@@ -124,6 +124,29 @@ class Circuit:
     # Alias for the Toffoli gate.
     toffoli = ccx
 
+    def controlled_2q(self, gate, controls, qubit_a: int, qubit_b: int) -> "Circuit":
+        """Append a two-qubit ``gate`` on ``(qubit_a, qubit_b)`` controlled on ``controls``."""
+        control_list = list(controls)
+        if len(control_list) == 0:
+            raise ValueError("at least one control qubit is required")
+        for q in (*control_list, qubit_a, qubit_b):
+            self._check_qubit(q)
+        indices = (*control_list, qubit_a, qubit_b)
+        if len(set(indices)) != len(indices):
+            raise ValueError("controls and targets must all be distinct")
+        self._ops.append(
+            ("ctrl2", np.asarray(gate, dtype=np.complex128),
+             (tuple(control_list), qubit_a, qubit_b))
+        )
+        return self
+
+    def cswap(self, control: int, qubit_a: int, qubit_b: int) -> "Circuit":
+        """Controlled-SWAP (Fredkin): swap the two targets when the control is 1."""
+        return self.controlled_2q(gates.SWAP, [control], qubit_a, qubit_b)
+
+    # Alias for the Fredkin gate.
+    fredkin = cswap
+
     # --- execution -----------------------------------------------------------
 
     def run(self, initial_state: StateVector | None = None) -> StateVector:
@@ -156,8 +179,10 @@ class Circuit:
                 state.apply_1q(matrix, qubits[0])
             elif kind == "2q":
                 state.apply_2q(matrix, qubits[0], qubits[1])
-            else:  # "ctrl": qubits = (controls_tuple, target)
+            elif kind == "ctrl":  # qubits = (controls_tuple, target)
                 state.apply_controlled(matrix, qubits[0], qubits[1])
+            else:  # "ctrl2": qubits = (controls_tuple, target_a, target_b)
+                state.apply_controlled_2q(matrix, qubits[0], qubits[1], qubits[2])
         return state
 
     # --- introspection -------------------------------------------------------

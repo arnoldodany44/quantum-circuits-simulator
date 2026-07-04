@@ -335,5 +335,92 @@ class StateVector:
         self._vector = self._vector + d_operator @ self._vector
         return self
 
+    def apply_controlled_2q(
+        self, gate, controls, qubit_a: int, qubit_b: int
+    ) -> "StateVector":
+        """Apply a two-qubit gate ``G`` to ``(qubit_a, qubit_b)`` controlled on ``controls``.
+
+        This generalizes :meth:`apply_controlled` to a two-qubit target gate. ``G``
+        (a 4x4 matrix) is applied to the target pair only when every control qubit
+        is in state ``|1>``. The controlled Fredkin gate (CSWAP) is the case
+        ``G = SWAP`` with a single control.
+
+        The operator is the same ``M = I + P (x) (G - I)`` structure as the
+        single-target case,
+
+        .. math::
+
+            M = I_{2^n} + \\Bigl(\\bigotimes_{c in controls} |1><1|_c\\Bigr)
+                          (x) (G - I_4)_{targets} (x) I_{rest},
+
+        where the correction ``(G - I_4)`` on the two targets is embedded with the
+        elementary-matrix expansion used by :meth:`apply_2q`: writing
+        ``G - I_4 = sum_{r,c} (G - I_4)[r,c] |r><c|`` and splitting each 2-bit index
+        into the bits for ``qubit_a`` (high) and ``qubit_b`` (low). As before the
+        update is ``|psi'> = |psi> + D |psi>`` with ``D`` the second term.
+
+        Args:
+            gate: A 4x4 array-like (typically unitary) applied to the target pair.
+            controls: Iterable of distinct control qubit indices (at least one).
+            qubit_a: High-bit target qubit index.
+            qubit_b: Low-bit target qubit index.
+
+        Returns:
+            ``self``, to allow chaining.
+
+        Raises:
+            TypeError: If any qubit index is not an integer.
+            ValueError: If ``gate`` is not 4x4, there are no controls, indices are
+                out of range, or the controls and targets are not all distinct.
+        """
+        g = np.asarray(gate, dtype=np.complex128)
+        if g.shape != (4, 4):
+            raise ValueError(f"gate must be a 4x4 matrix, got shape {g.shape}")
+
+        control_list = list(controls)
+        if len(control_list) == 0:
+            raise ValueError("at least one control qubit is required")
+
+        indices = control_list + [qubit_a, qubit_b]
+        for q in indices:
+            if isinstance(q, bool) or not isinstance(q, (int, np.integer)):
+                raise TypeError(f"qubit index must be an int, got {type(q).__name__}")
+            if not 0 <= q < self._num_qubits:
+                raise ValueError(f"qubit {q} out of range for {self._num_qubits} qubits")
+        if len(set(indices)) != len(indices):
+            raise ValueError("controls and targets must all be distinct")
+
+        identity = np.eye(2, dtype=np.complex128)
+        proj_one = np.array([[0, 0], [0, 1]], dtype=np.complex128)  # |1><1|
+        correction = g - np.eye(4, dtype=np.complex128)  # (G - I_4) on the targets
+        control_set = set(control_list)
+        dim = self._vector.shape[0]
+
+        d_operator = np.zeros((dim, dim), dtype=np.complex128)
+        for r in range(4):
+            r_a, r_b = r >> 1, r & 1
+            for c in range(4):
+                coeff = correction[r, c]
+                if coeff == 0:
+                    continue
+                c_a, c_b = c >> 1, c & 1
+                term = np.ones((1, 1), dtype=np.complex128)
+                for qubit in range(self._num_qubits):
+                    if qubit in control_set:
+                        factor = proj_one
+                    elif qubit == qubit_a:
+                        factor = np.zeros((2, 2), dtype=np.complex128)
+                        factor[r_a, c_a] = 1.0
+                    elif qubit == qubit_b:
+                        factor = np.zeros((2, 2), dtype=np.complex128)
+                        factor[r_b, c_b] = 1.0
+                    else:
+                        factor = identity
+                    term = np.kron(term, factor)
+                d_operator += coeff * term
+
+        self._vector = self._vector + d_operator @ self._vector
+        return self
+
     def __repr__(self) -> str:
         return f"StateVector(num_qubits={self._num_qubits}, amplitudes={self._vector!r})"
