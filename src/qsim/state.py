@@ -136,5 +136,54 @@ class StateVector:
         self._vector /= n
         return self
 
+    def apply_1q(self, gate, target: int) -> "StateVector":
+        """Apply a single-qubit gate ``U`` to ``target`` in place; return ``self``.
+
+        The 2x2 gate is embedded into the full ``2**n``-dimensional space by
+        taking the Kronecker product of ``U`` at the target position with the
+        identity on every other qubit:
+
+        .. math::
+
+            M = I_{2^t} (x) U (x) I_{2^{n - t - 1}},
+            \\qquad |psi'> = M |psi>,
+
+        where ``t = target``. In big-endian ordering qubit 0 is the *leftmost*
+        (most significant) factor of the product, so we build ``M`` by folding a
+        Kronecker product over qubits ``0, 1, ..., n-1``, using ``U`` at the
+        target index and the 2x2 identity elsewhere.
+
+        Args:
+            gate: A 2x2 array-like (typically unitary) acting on one qubit.
+            target: Index of the qubit the gate acts on, in ``[0, num_qubits)``.
+
+        Returns:
+            ``self``, to allow chaining.
+
+        Raises:
+            TypeError: If ``target`` is not an integer.
+            ValueError: If ``gate`` is not 2x2 or ``target`` is out of range.
+        """
+        u = np.asarray(gate, dtype=np.complex128)
+        if u.shape != (2, 2):
+            raise ValueError(f"gate must be a 2x2 matrix, got shape {u.shape}")
+        if isinstance(target, bool) or not isinstance(target, (int, np.integer)):
+            raise TypeError(f"target must be an int, got {type(target).__name__}")
+        if not 0 <= target < self._num_qubits:
+            raise ValueError(
+                f"target {target} out of range for {self._num_qubits} qubits"
+            )
+
+        identity = np.eye(2, dtype=np.complex128)
+        # Fold the Kronecker product from qubit 0 (leftmost) to n-1 (rightmost),
+        # starting from the 1x1 identity so the first factor is the full operator.
+        operator = np.ones((1, 1), dtype=np.complex128)
+        for qubit in range(self._num_qubits):
+            factor = u if qubit == target else identity
+            operator = np.kron(operator, factor)
+
+        self._vector = operator @ self._vector
+        return self
+
     def __repr__(self) -> str:
         return f"StateVector(num_qubits={self._num_qubits}, amplitudes={self._vector!r})"
