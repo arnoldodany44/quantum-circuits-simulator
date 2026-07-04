@@ -149,7 +149,9 @@ class Circuit:
 
     # --- execution -----------------------------------------------------------
 
-    def run(self, initial_state: StateVector | None = None) -> StateVector:
+    def run(
+        self, initial_state: StateVector | None = None, fast: bool = False
+    ) -> StateVector:
         """Execute the circuit and return the final :class:`StateVector`.
 
         Args:
@@ -157,6 +159,10 @@ class Circuit:
                 the all-zeros state ``|0...0>``. If given, it must have the same
                 number of qubits as the circuit and is not mutated (a copy is
                 evolved).
+            fast: If True, apply single- and two-qubit gates with the O(2**n)
+                tensor-contraction routines (``apply_1q_fast`` / ``apply_2q_fast``)
+                instead of the Kronecker embeddings. Controlled gates still use
+                the Kronecker path. The result is identical either way.
 
         Returns:
             The final state after applying every gate in insertion order.
@@ -174,11 +180,13 @@ class Circuit:
                 )
             state = StateVector.from_amplitudes(initial_state.amplitudes)
 
+        apply_1q = state.apply_1q_fast if fast else state.apply_1q
+        apply_2q = state.apply_2q_fast if fast else state.apply_2q
         for kind, matrix, qubits in self._ops:
             if kind == "1q":
-                state.apply_1q(matrix, qubits[0])
+                apply_1q(matrix, qubits[0])
             elif kind == "2q":
-                state.apply_2q(matrix, qubits[0], qubits[1])
+                apply_2q(matrix, qubits[0], qubits[1])
             elif kind == "ctrl":  # qubits = (controls_tuple, target)
                 state.apply_controlled(matrix, qubits[0], qubits[1])
             else:  # "ctrl2": qubits = (controls_tuple, target_a, target_b)

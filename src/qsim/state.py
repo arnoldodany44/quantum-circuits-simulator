@@ -422,6 +422,91 @@ class StateVector:
         self._vector = self._vector + d_operator @ self._vector
         return self
 
+    def apply_1q_fast(self, gate, target: int) -> "StateVector":
+        """Apply a single-qubit gate to ``target`` via tensor contraction (O(2**n)).
+
+        Mathematically identical to :meth:`apply_1q`, but instead of building the
+        ``2**n x 2**n`` Kronecker operator it reshapes the statevector into an
+        ``n``-axis tensor (axis ``k`` = qubit ``k``, big-endian) and contracts the
+        2x2 gate against the target axis:
+
+        .. math::
+
+            T'[\\ldots, b_t', \\ldots] = sum_{b_t} U[b_t', b_t]\\; T[\\ldots, b_t, \\ldots].
+
+        This costs ``O(2**n)`` per gate rather than ``O(4**n)``.
+
+        Args:
+            gate: A 2x2 array-like acting on one qubit.
+            target: Index of the qubit the gate acts on, in ``[0, num_qubits)``.
+
+        Returns:
+            ``self``, to allow chaining.
+
+        Raises:
+            TypeError: If ``target`` is not an integer.
+            ValueError: If ``gate`` is not 2x2 or ``target`` is out of range.
+        """
+        u = np.asarray(gate, dtype=np.complex128)
+        if u.shape != (2, 2):
+            raise ValueError(f"gate must be a 2x2 matrix, got shape {u.shape}")
+        if isinstance(target, bool) or not isinstance(target, (int, np.integer)):
+            raise TypeError(f"target must be an int, got {type(target).__name__}")
+        if not 0 <= target < self._num_qubits:
+            raise ValueError(
+                f"target {target} out of range for {self._num_qubits} qubits"
+            )
+
+        tensor = self._vector.reshape([2] * self._num_qubits)
+        # Contract U's input index with the target axis; the new axis lands at 0.
+        tensor = np.tensordot(u, tensor, axes=([1], [target]))
+        tensor = np.moveaxis(tensor, 0, target)
+        self._vector = tensor.reshape(self._vector.shape[0])
+        return self
+
+    def apply_2q_fast(self, gate, qubit_a: int, qubit_b: int) -> "StateVector":
+        """Apply a two-qubit gate to ``(qubit_a, qubit_b)`` via contraction (O(2**n)).
+
+        Mathematically identical to :meth:`apply_2q`. The 4x4 gate is reshaped to
+        a ``(2, 2, 2, 2)`` tensor with axes ``[out_a, out_b, in_a, in_b]`` and its
+        input axes are contracted against the two target qubit axes; the two
+        output axes are then moved back to positions ``qubit_a`` and ``qubit_b``.
+        ``qubit_a`` is the most significant bit of the pair.
+
+        Args:
+            gate: A 4x4 array-like acting on two qubits.
+            qubit_a: High-bit target qubit index.
+            qubit_b: Low-bit target qubit index.
+
+        Returns:
+            ``self``, to allow chaining.
+
+        Raises:
+            TypeError: If a qubit index is not an integer.
+            ValueError: If ``gate`` is not 4x4, indices are out of range, or equal.
+        """
+        g = np.asarray(gate, dtype=np.complex128)
+        if g.shape != (4, 4):
+            raise ValueError(f"gate must be a 4x4 matrix, got shape {g.shape}")
+        for name, q in (("qubit_a", qubit_a), ("qubit_b", qubit_b)):
+            if isinstance(q, bool) or not isinstance(q, (int, np.integer)):
+                raise TypeError(f"{name} must be an int, got {type(q).__name__}")
+            if not 0 <= q < self._num_qubits:
+                raise ValueError(
+                    f"{name}={q} out of range for {self._num_qubits} qubits"
+                )
+        if qubit_a == qubit_b:
+            raise ValueError("qubit_a and qubit_b must be distinct")
+
+        g4 = g.reshape(2, 2, 2, 2)  # [out_a, out_b, in_a, in_b]
+        tensor = self._vector.reshape([2] * self._num_qubits)
+        # Contract the gate's input axes with the two target qubit axes.
+        tensor = np.tensordot(g4, tensor, axes=([2, 3], [qubit_a, qubit_b]))
+        # The two output axes are now at positions 0, 1; put them back.
+        tensor = np.moveaxis(tensor, [0, 1], [qubit_a, qubit_b])
+        self._vector = tensor.reshape(self._vector.shape[0])
+        return self
+
     def measure(self, qubit: int, seed: int | None = None) -> int:
         """Measure ``qubit`` in the computational basis, collapsing the state.
 
