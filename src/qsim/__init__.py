@@ -6,8 +6,9 @@ complex vectors, gates as matrices, and gate application as tensor-product
 embeddings in the full 2**n-dimensional space.
 """
 
+from qsim.circuit import Circuit
 from qsim.state import StateVector
 
-__all__ = ["StateVector"]
+__all__ = ["StateVector", "Circuit"]
 
 __version__ = "0.1.0"
