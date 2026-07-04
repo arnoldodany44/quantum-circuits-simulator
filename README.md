@@ -39,6 +39,17 @@ M = I_(2^t)  (x)  U  (x)  I_(2^(n-t-1))
 and evolve the state as `|psi'> = M |psi>`. The position of `U` inside the
 Kronecker product determines which qubit it acts on.
 
+**Controlled gates.** A gate applied only when a set of control qubits are all
+`|1>` is built from the same idea:
+
+```
+M = I + ( (x) |1><1| over controls ) (x) (G - I) on targets
+```
+
+Starting from the identity and adding the correction `(G - I)` on the targets,
+restricted to the all-controls-`|1>` subspace, gives `G` there and identity
+elsewhere. This covers CNOT, CZ, Toffoli/MCX (`G = X`) and CSWAP (`G = SWAP`).
+
 ## Install
 
 Requires Python 3.11+.
@@ -77,8 +88,21 @@ print(probabilities(state))    # [0.5, 0, 0, 0.5]
 print(sample(state, shots=1000, seed=0))   # {'00': 473, '11': 527}
 ```
 
-Available gates: `x, y, z, h, s, t, i`, rotations `rx, ry, rz` (all single-qubit),
-and `cnot, cz, swap` (two-qubit). Use `add_1q` / `add_2q` for custom matrices.
+Available gates:
+
+- Single-qubit: `x, y, z, h, s, t, i` and rotations `rx, ry, rz`.
+- Two-qubit: `cnot, cz, swap`.
+- Controlled (any number of controls): `controlled(U, controls, target)`,
+  `mcx(controls, target)`, `ccx`/`toffoli(c1, c2, target)`, and the controlled
+  two-qubit `controlled_2q(G, controls, a, b)` and `cswap`/`fredkin(control, a, b)`.
+
+Use `add_1q` / `add_2q` for arbitrary custom matrices.
+
+```python
+# Toffoli (doubly-controlled X) and a Fredkin (controlled-SWAP):
+state = Circuit(3).x(0).x(1).ccx(0, 1, 2).run()      # |110> -> |111>
+state = Circuit(3).cswap(0, 1, 2).run(...)           # swap qubits 1,2 iff qubit 0 is |1>
+```
 
 Runnable demonstrations:
 
