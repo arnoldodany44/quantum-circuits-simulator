@@ -121,6 +121,21 @@ python examples/bell_state.py
 python examples/ghz_state.py
 ```
 
+## Fast gate application
+
+By default gates are applied by building the full `2**n x 2**n` Kronecker
+operator — clear, but `O(4**n)`. `StateVector.apply_1q_fast` / `apply_2q_fast`
+(and `Circuit.run(fast=True)`) instead reshape the statevector into an `n`-axis
+tensor and contract the gate against the target axes with `np.tensordot`, which
+is `O(2**n)` and gives an identical result:
+
+```
+apply one H gate:      kron           tensordot
+  n = 8                1.4 ms          0.04 ms      (~37x)
+  n = 10              14.4 ms          0.04 ms     (~370x)
+  n = 12             227.3 ms          0.06 ms    (~4000x)
+```
+
 ## Project layout
 
 ```
