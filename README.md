@@ -136,6 +136,28 @@ apply one H gate:      kron           tensordot
   n = 12             227.3 ms          0.06 ms    (~4000x)
 ```
 
+## Visualization
+
+The optional `qsim.viz` module (requires `matplotlib`) renders single-qubit
+states on the Bloch sphere, Born probabilities, and measurement histograms:
+
+```python
+from qsim import Circuit, sample
+from qsim.viz import plot_bloch, plot_probabilities, plot_histogram
+
+plot_bloch(state)                                  # 1-qubit state -> Bloch sphere
+plot_probabilities(Circuit(3).h(0).cnot(0, 1).cnot(1, 2).run())
+plot_histogram(sample(bell, shots=1000, seed=0))
+```
+
+`bloch_vector(state)` returns the `(x, y, z)` coordinates on its own (no
+matplotlib needed). A ready-made demo that saves all three figures:
+
+```bash
+pip install matplotlib
+python examples/visualize.py     # writes PNGs to examples/output/ and shows them
+```
+
 ## Project layout
 
 ```
@@ -144,8 +166,9 @@ src/qsim/
   gates.py         # gate matrices (I,X,Y,Z,H,S,T, CNOT,CZ,SWAP) + rx/ry/rz
   circuit.py       # Circuit: add/apply gates, run
   measurement.py   # Born-rule probabilities + shot sampling
+  viz.py           # optional Bloch sphere / probability / histogram plots
 tests/             # pytest suite, one file per component
-examples/          # Bell and GHZ demonstrations
+examples/          # Bell, GHZ, and visualization demonstrations
 notebooks/         # interactive demo
 ```
 

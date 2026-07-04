@@ -22,6 +22,9 @@ htmlcov/
 # Jupyter
 .ipynb_checkpoints/
 
+# Generated example figures
+examples/output/
+
 # Editors / OS
 .vscode/
 .idea/
