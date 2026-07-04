@@ -88,6 +88,16 @@ print(probabilities(state))    # [0.5, 0, 0, 0.5]
 print(sample(state, shots=1000, seed=0))   # {'00': 473, '11': 527}
 ```
 
+`probabilities` and `sample` are non-destructive reads. To perform a projective
+measurement that **collapses** the state, use the `StateVector` methods:
+
+```python
+bell = Circuit(2).h(0).cnot(0, 1).run()
+b = bell.measure(0)            # measure qubit 0 -> 0 or 1, state collapses
+# For the Bell state, qubit 1 is now forced to the same value b.
+print(bell.measure_all())      # e.g. "00" or "11"
+```
+
 Available gates:
 
 - Single-qubit: `x, y, z, h, s, t, i` and rotations `rx, ry, rz`.
