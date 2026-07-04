@@ -7,8 +7,9 @@ embeddings in the full 2**n-dimensional space.
 """
 
 from qsim.circuit import Circuit
+from qsim.measurement import probabilities, sample
 from qsim.state import StateVector
 
-__all__ = ["StateVector", "Circuit"]
+__all__ = ["StateVector", "Circuit", "probabilities", "sample"]
 
 __version__ = "0.1.0"
