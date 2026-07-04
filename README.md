@@ -5,9 +5,9 @@ Qiskit, Cirq, or PennyLane. The goal is to make the underlying linear algebra
 explicit: states are complex vectors, gates are matrices, and applying a gate is
 a tensor-product embedding in the full `2**n`-dimensional space.
 
-> Status: work in progress. Currently implemented: the `StateVector`
-> representation. Gates, circuits, and measurement are being added incrementally,
-> each with its own tests.
+> Status: v1 core complete. States, single- and two-qubit gates, circuits, and
+> measurement are implemented and tested (Bell and GHZ verified against their
+> analytic statevectors).
 
 ## Why
 
@@ -64,17 +64,40 @@ Tests import the package from `src/` via the `pythonpath` setting in
 pytest
 ```
 
+## Usage
+
+```python
+from qsim import Circuit, probabilities, sample
+
+# Build a Bell state: H on qubit 0, then CNOT(0, 1).
+state = Circuit(2).h(0).cnot(0, 1).run()
+
+print(state.amplitudes)        # [0.707+0j, 0, 0, 0.707+0j]
+print(probabilities(state))    # [0.5, 0, 0, 0.5]
+print(sample(state, shots=1000, seed=0))   # {'00': 473, '11': 527}
+```
+
+Available gates: `x, y, z, h, s, t, i`, rotations `rx, ry, rz` (all single-qubit),
+and `cnot, cz, swap` (two-qubit). Use `add_1q` / `add_2q` for custom matrices.
+
+Runnable demonstrations:
+
+```bash
+python examples/bell_state.py
+python examples/ghz_state.py
+```
+
 ## Project layout
 
 ```
 src/qsim/
-  state.py         # StateVector: init, amplitudes, normalization
-  gates.py         # gate matrices + parametrized gates            (coming)
-  circuit.py       # Circuit: add/apply gates, run                 (coming)
-  measurement.py   # Born-rule probabilities + shot sampling        (coming)
+  state.py         # StateVector: init, amplitudes, normalization, gate embedding
+  gates.py         # gate matrices (I,X,Y,Z,H,S,T, CNOT,CZ,SWAP) + rx/ry/rz
+  circuit.py       # Circuit: add/apply gates, run
+  measurement.py   # Born-rule probabilities + shot sampling
 tests/             # pytest suite, one file per component
-examples/          # Bell and GHZ demonstrations                   (coming)
-notebooks/         # interactive demo                               (coming)
+examples/          # Bell and GHZ demonstrations
+notebooks/         # interactive demo
 ```
 
 ## License
