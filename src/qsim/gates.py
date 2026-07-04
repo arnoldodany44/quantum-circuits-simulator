@@ -60,6 +60,27 @@ S = np.array([[1, 0], [0, 1j]], dtype=np.complex128)
 T = np.array([[1, 0], [0, np.exp(1j * np.pi / 4)]], dtype=np.complex128)
 
 
+# --- Fixed two-qubit gates ----------------------------------------------------
+#
+# These act on a pair of qubits (qubit_a, qubit_b), with qubit_a taken as the
+# most significant bit of the pair. In that convention the basis order is
+# |00>, |01>, |10>, |11>.
+#
+#   CNOT (control = qubit_a): if the control is 1, apply X to the target.
+#   CZ:   apply a -1 phase only to |11> (symmetric in the two qubits).
+#   SWAP: exchange the two qubits (|01> <-> |10>).
+
+CNOT = np.array(
+    [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 0, 1], [0, 0, 1, 0]], dtype=np.complex128
+)
+CZ = np.array(
+    [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, -1]], dtype=np.complex128
+)
+SWAP = np.array(
+    [[1, 0, 0, 0], [0, 0, 1, 0], [0, 1, 0, 0], [0, 0, 0, 1]], dtype=np.complex128
+)
+
+
 # --- Parametrized rotation gates ----------------------------------------------
 
 

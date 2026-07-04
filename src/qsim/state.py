@@ -185,5 +185,85 @@ class StateVector:
         self._vector = operator @ self._vector
         return self
 
+    def apply_2q(self, gate, qubit_a: int, qubit_b: int) -> "StateVector":
+        """Apply a two-qubit gate ``G`` to ``(qubit_a, qubit_b)``; return ``self``.
+
+        ``qubit_a`` is treated as the most significant bit of the pair, so a 4x4
+        gate ``G`` is indexed in the basis order ``|00>, |01>, |10>, |11>`` where
+        the high bit is ``qubit_a`` and the low bit is ``qubit_b``. For a
+        controlled gate, pass the control as ``qubit_a`` and the target as
+        ``qubit_b`` (e.g. ``apply_2q(gates.CNOT, control, target)``).
+
+        The gate is embedded into the full ``2**n`` space using the general
+        elementary-matrix expansion. Writing ``G = sum_{r,c} G[r,c] |r><c|`` and
+        splitting each 2-bit index into its bits for the two qubits,
+
+        .. math::
+
+            M = sum_{r,c} G[r,c] \\; E[r_a, c_a]_{qubit\\ a}
+                                  (x) E[r_b, c_b]_{qubit\\ b}
+                                  (x) I_{rest},
+
+        where ``E[i,j] = |i><j|`` is the 2x2 elementary matrix (1 at position
+        ``(i, j)``, 0 elsewhere). Each term is a Kronecker product placing the
+        two elementary matrices at positions ``qubit_a`` and ``qubit_b`` and the
+        identity everywhere else, so the construction works for any two distinct
+        qubits, adjacent or not, in either order.
+
+        Args:
+            gate: A 4x4 array-like (typically unitary) acting on two qubits.
+            qubit_a: Index of the high-bit qubit of the pair (e.g. the control).
+            qubit_b: Index of the low-bit qubit of the pair (e.g. the target).
+
+        Returns:
+            ``self``, to allow chaining.
+
+        Raises:
+            TypeError: If a qubit index is not an integer.
+            ValueError: If ``gate`` is not 4x4, indices are out of range, or the
+                two indices are equal.
+        """
+        g = np.asarray(gate, dtype=np.complex128)
+        if g.shape != (4, 4):
+            raise ValueError(f"gate must be a 4x4 matrix, got shape {g.shape}")
+        for name, q in (("qubit_a", qubit_a), ("qubit_b", qubit_b)):
+            if isinstance(q, bool) or not isinstance(q, (int, np.integer)):
+                raise TypeError(f"{name} must be an int, got {type(q).__name__}")
+            if not 0 <= q < self._num_qubits:
+                raise ValueError(
+                    f"{name}={q} out of range for {self._num_qubits} qubits"
+                )
+        if qubit_a == qubit_b:
+            raise ValueError("qubit_a and qubit_b must be distinct")
+
+        identity = np.eye(2, dtype=np.complex128)
+        dim = self._vector.shape[0]
+        operator = np.zeros((dim, dim), dtype=np.complex128)
+
+        # Sum over the 16 entries of the 4x4 gate. Row r is the output pair of
+        # bits (r_a, r_b); column c is the input pair (c_a, c_b).
+        for r in range(4):
+            r_a, r_b = r >> 1, r & 1
+            for c in range(4):
+                coeff = g[r, c]
+                if coeff == 0:
+                    continue
+                c_a, c_b = c >> 1, c & 1
+                term = np.ones((1, 1), dtype=np.complex128)
+                for qubit in range(self._num_qubits):
+                    if qubit == qubit_a:
+                        factor = np.zeros((2, 2), dtype=np.complex128)
+                        factor[r_a, c_a] = 1.0
+                    elif qubit == qubit_b:
+                        factor = np.zeros((2, 2), dtype=np.complex128)
+                        factor[r_b, c_b] = 1.0
+                    else:
+                        factor = identity
+                    term = np.kron(term, factor)
+                operator += coeff * term
+
+        self._vector = operator @ self._vector
+        return self
+
     def __repr__(self) -> str:
         return f"StateVector(num_qubits={self._num_qubits}, amplitudes={self._vector!r})"
